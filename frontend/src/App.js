@@ -10,13 +10,9 @@ function App() {
   const [credentials, setCredentials] = useState({ username: "", password: "" });
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState({ theme: "light", font_size: "medium" });
-  const [selectedModule, setSelectedModule] = useState(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState({ first_name: "", last_name: "" });
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [originalImageUrl, setOriginalImageUrl] = useState("");
-  const [processedImageUrl, setProcessedImageUrl] = useState("");
   const [csvFile, setCsvFile] = useState(null);
   const [csvDatasetName, setCsvDatasetName] = useState("");
   const [csvPreview, setCsvPreview] = useState(null);
@@ -31,7 +27,6 @@ function App() {
   const [visualizationDataset, setVisualizationDataset] = useState(null);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
   const [visualizationError, setVisualizationError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
   const [isCsvLoading, setIsCsvLoading] = useState(false);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [isSavingName, setIsSavingName] = useState(false);
@@ -160,10 +155,10 @@ function App() {
   }, [authHeaders, visualizationDataset]);
 
   useEffect(() => {
-    if (selectedModule === "machine-learning" && token) {
+    if (token) {
       loadDatasets();
     }
-  }, [selectedModule, token, loadDatasets]);
+  }, [token, loadDatasets]);
 
   useEffect(() => {
     const bootstrapAuth = async () => {
@@ -232,11 +227,7 @@ function App() {
       localStorage.removeItem(TOKEN_KEY);
       setToken("");
       setUser(null);
-      setSelectedModule(null);
       setIsSettingsOpen(false);
-      setSelectedFile(null);
-      setOriginalImageUrl("");
-      setProcessedImageUrl("");
       setIsAuthLoading(false);
     }
   };
@@ -323,52 +314,6 @@ function App() {
       first_name: user?.first_name || "",
       last_name: user?.last_name || "",
     });
-  };
-
-  const handleFileChange = (event) => {
-    const file = event.target.files?.[0];
-    if (!file) {
-      setSelectedFile(null);
-      setOriginalImageUrl("");
-      setProcessedImageUrl("");
-      return;
-    }
-
-    setSelectedFile(file);
-    setOriginalImageUrl(URL.createObjectURL(file));
-    setProcessedImageUrl("");
-    setErrorMessage("");
-  };
-
-  const handleProcessImage = async () => {
-    if (!selectedFile) {
-      return;
-    }
-
-    setIsLoading(true);
-    setErrorMessage("");
-
-    const formData = new FormData();
-    formData.append("image", selectedFile);
-
-    try {
-      const response = await fetch("/api/process-image/", {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Image processing failed.");
-      }
-
-      setProcessedImageUrl(`data:image/png;base64,${data.image}`);
-    } catch (error) {
-      setErrorMessage(error.message || "Something went wrong.");
-    } finally {
-      setIsLoading(false);
-    }
   };
 
   const handleCsvFileChange = (event) => {
@@ -485,17 +430,13 @@ function App() {
 
   const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(" ").trim();
   const fontScale = profile.font_size === "small" ? "14px" : profile.font_size === "large" ? "18px" : "16px";
-  const moduleTitle = {
-    "image-processing": "Day 4 Image Processing Lab",
-    "machine-learning": "Machine Learning Module",
-  }[selectedModule] || "MedISP Image Lab";
 
   if (!token) {
     return (
       <main className="login-page">
         <section className="login-card">
-          <h1>Day 4 Login</h1>
-          <p>Sign in to access your personalized image lab settings.</p>
+          <h1>Machine Learning Lab</h1>
+          <p>Sign in to access your machine learning workspace.</p>
           <form onSubmit={handleLogin} className="stack-form">
             <input
               type="text"
@@ -530,13 +471,8 @@ function App() {
     >
       <div className="app-inner">
         <header className="topbar">
-          <h1>{moduleTitle}</h1>
+          <h1>Machine Learning Lab</h1>
           <div className="topbar-actions">
-            {selectedModule && (
-              <button type="button" onClick={() => setSelectedModule(null)}>
-                Choose Module
-              </button>
-            )}
             <button
               type="button"
               className="icon-btn"
@@ -566,40 +502,10 @@ function App() {
         {isSavingProfile && <p className="status-text">Saving preferences...</p>}
         {errorMessage && <p className="error-text">{errorMessage}</p>}
 
-        {selectedModule === null && (
-          <section className="module-selection" aria-labelledby="module-selection-title">
-            <h2 id="module-selection-title">Choose a module</h2>
-            <p className="lead-text">Select a workspace to continue.</p>
-            <div className="module-grid">
-              <button
-                type="button"
-                className="module-card"
-                onClick={() => setSelectedModule("image-processing")}
-              >
-                <span className="module-card-title">Image Processing</span>
-                <span className="module-card-description">
-                  Upload an image and convert it to grayscale.
-                </span>
-              </button>
-              <button
-                type="button"
-                className="module-card"
-                onClick={() => setSelectedModule("machine-learning")}
-              >
-                <span className="module-card-title">Machine Learning</span>
-                <span className="module-card-description">
-                  Open the new Machine Learning module.
-                </span>
-              </button>
-            </div>
-          </section>
-        )}
-
-        {selectedModule === "machine-learning" && (
-          <section className="module-placeholder" aria-labelledby="machine-learning-title">
+        <section className="ml-workspace" aria-labelledby="machine-learning-title">
             <h2 id="machine-learning-title">Machine Learning</h2>
             <p className="lead-text">
-              The Machine Learning workspace is ready. Preview a classification CSV before saving its dataset.
+              Import classification data, explore datasets, and train machine learning models.
             </p>
 
             <div className="csv-upload-panel">
@@ -885,41 +791,7 @@ function App() {
                 </div>
               )}
             </section>
-          </section>
-        )}
-
-        {selectedModule === "image-processing" && (
-          <>
-            <p className="lead-text">Upload an image and convert it to grayscale using the Django API.</p>
-
-            <section className="upload-bar">
-              <input type="file" accept="image/*" onChange={handleFileChange} />
-              <button type="button" onClick={handleProcessImage} disabled={!selectedFile || isLoading}>
-                {isLoading ? "Processing..." : "Process Image"}
-              </button>
-            </section>
-
-            <section className="image-grid">
-              <article className="image-card">
-                <h2>Original Image</h2>
-                {originalImageUrl ? (
-                  <img src={originalImageUrl} alt="Original upload" className="image-preview" />
-                ) : (
-                  <p className="muted-text">Select an image to preview it here.</p>
-                )}
-              </article>
-
-              <article className="image-card">
-                <h2>Processed Image</h2>
-                {processedImageUrl ? (
-                  <img src={processedImageUrl} alt="Processed grayscale output" className="image-preview" />
-                ) : (
-                  <p className="muted-text">Processed image will appear here.</p>
-                )}
-              </article>
-            </section>
-          </>
-        )}
+        </section>
       </div>
 
       {isSettingsOpen && user && (

@@ -130,30 +130,7 @@ select {
   color: var(--muted);
 }
 
-.upload-bar {
-  margin: 16px 0;
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.image-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
-}
-
-.image-card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 14px;
-  box-shadow: var(--shadow);
-}
-
-.module-selection,
-.module-placeholder {
+.ml-workspace {
   margin-top: 24px;
   padding: 22px;
   background: var(--panel);
@@ -162,49 +139,8 @@ select {
   box-shadow: var(--shadow);
 }
 
-.module-selection h2,
-.module-placeholder h2 {
+.ml-workspace h2 {
   margin-top: 0;
-}
-
-.module-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
-  margin-top: 16px;
-}
-
-.module-card {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  min-height: 112px;
-  padding: 16px;
-  text-align: left;
-  background: var(--card);
-}
-
-.module-card-title {
-  font-weight: 700;
-  font-size: 1.1em;
-}
-
-.module-card-description {
-  color: var(--muted);
-  font-weight: 400;
-}
-
-.image-card h2 {
-  margin-top: 0;
-}
-
-.image-preview {
-  width: 100%;
-  max-height: 420px;
-  object-fit: contain;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: #ffffff;
 }
 
 .modal-overlay {

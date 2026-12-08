@@ -8,7 +8,6 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let container;
 let root;
 const originalFetch = global.fetch;
-const originalCreateObjectURL = URL.createObjectURL;
 
 function jsonResponse(data, ok = true) {
   return { ok, json: () => Promise.resolve(data) };
@@ -81,9 +80,6 @@ beforeEach(() => {
     }
     if (url === "/api/logout/") {
       return Promise.resolve(jsonResponse({ detail: "Logged out successfully." }));
-    }
-    if (url === "/api/process-image/") {
-      return Promise.resolve(jsonResponse({ image: "processed-image-data" }));
     }
     if (url === "/api/ml/csv/preview/") {
       return Promise.resolve(jsonResponse({
@@ -176,10 +172,6 @@ beforeEach(() => {
     throw new Error(`Unexpected API request: ${url}`);
   });
 
-  Object.defineProperty(URL, "createObjectURL", {
-    configurable: true,
-    value: jest.fn(() => "blob:preview-image"),
-  });
 });
 
 afterEach(async () => {
@@ -192,15 +184,11 @@ afterEach(async () => {
   container.remove();
   root = null;
   global.fetch = originalFetch;
-  Object.defineProperty(URL, "createObjectURL", {
-    configurable: true,
-    value: originalCreateObjectURL,
-  });
 });
 
-test("shows module selection after login and keeps logout available", async () => {
+test("opens the Machine Learning workspace after login and keeps logout available", async () => {
   await renderApp();
-  expect(container.textContent).toContain("Day 4 Login");
+  expect(container.textContent).toContain("Machine Learning Lab");
 
   const username = container.querySelector('input[name="username"]');
   const password = container.querySelector('input[name="password"]');
@@ -220,24 +208,24 @@ test("shows module selection after login and keeps logout available", async () =
     "/api/login/",
     expect.objectContaining({ method: "POST" })
   );
-  expect(container.textContent).toContain("Choose a module");
-  expect(container.querySelectorAll(".module-card")).toHaveLength(2);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 
-  await clickButton("Machine Learning");
-  expect(container.textContent).toContain("The Machine Learning workspace is ready.");
-  expect(container.textContent).not.toContain("Upload CSV");
-
-  await clickButton("Choose Module");
-  expect(container.textContent).toContain("Choose a module");
+  expect(container.querySelectorAll(".module-card")).toHaveLength(0);
+  expect(container.textContent).not.toContain("Image Processing");
+  expect(container.textContent).toContain(
+    "Import classification data, explore datasets, and train machine learning models."
+  );
+  expect(container.querySelector('input[aria-label="CSV file"]')).not.toBeNull();
 
   await clickButton("Logout");
-  expect(container.textContent).toContain("Day 4 Login");
+  expect(container.textContent).toContain("Machine Learning Lab");
   expect(localStorage.getItem("medispToken")).toBeNull();
 });
 
 test("previews a CSV before the user confirms dataset import", async () => {
   await renderAuthenticatedApp();
-  await clickButton("Machine Learning");
 
   const fileInput = container.querySelector('input[aria-label="CSV file"]');
   const csv = new File(
@@ -282,7 +270,6 @@ test("previews a CSV before the user confirms dataset import", async () => {
 
 test("explores owned datasets and shows position-aligned X values separately from y", async () => {
   await renderAuthenticatedApp();
-  await clickButton("Machine Learning");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -322,39 +309,13 @@ test("explores owned datasets and shows position-aligned X values separately fro
   );
 });
 
-test("keeps Image Processing and user settings available", async () => {
+test("keeps user settings available in the Machine Learning workspace", async () => {
   await renderAuthenticatedApp();
-  await clickButton("Image Processing");
-
-  expect(container.textContent).toContain("Day 4 Image Processing Lab");
-  expect(container.querySelector('input[type="file"]')).not.toBeNull();
-  expect(getButton("Process Image").disabled).toBe(true);
+  expect(container.textContent).toContain("Machine Learning Lab");
+  expect(container.textContent).not.toContain("Image Processing");
+  expect(container.querySelector('input[accept="image/*"]')).toBeNull();
 
   await clickButton("User Settings");
   expect(container.textContent).toContain("Username: demo");
   await clickButton("Close");
-
-  const fileInput = container.querySelector('input[type="file"]');
-  const image = new File(["image-bytes"], "sample.png", { type: "image/png" });
-  await act(async () => {
-    Object.defineProperty(fileInput, "files", {
-      configurable: true,
-      value: [image],
-    });
-    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-
-  expect(getButton("Process Image").disabled).toBe(false);
-  await act(async () => {
-    getButton("Process Image").click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-
-  expect(global.fetch).toHaveBeenCalledWith(
-    "/api/process-image/",
-    expect.objectContaining({ method: "POST" })
-  );
-  expect(container.querySelector('img[alt="Processed grayscale output"]').src).toContain(
-    "data:image/png;base64,processed-image-data"
-  );
 });
