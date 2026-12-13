@@ -77,7 +77,7 @@ test("returns safe empty chart data and handles a constant histogram value", () 
     points: [],
     totalPointCount: 0,
     isSampled: false,
-    legend: [{ label: "Samples", color: "#0f766e" }],
+    legend: [{ label: "Samples", color: "#60a5fa" }],
   });
   expect(buildHistogram([{ feature_values: [4] }], 0).values).toEqual([4]);
 });

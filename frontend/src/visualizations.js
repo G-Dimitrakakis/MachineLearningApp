@@ -1,12 +1,12 @@
 const CLASS_COLORS = [
-  "#0f766e",
-  "#b45309",
-  "#6d28d9",
-  "#be123c",
-  "#0369a1",
-  "#4d7c0f",
-  "#a21caf",
-  "#c2410c",
+  "#60a5fa",
+  "#2dd4bf",
+  "#c4b5fd",
+  "#fdba74",
+  "#fda4af",
+  "#a3e635",
+  "#38bdf8",
+  "#f0abfc",
 ];
 
 export function getNumericFeatures(features, samples) {

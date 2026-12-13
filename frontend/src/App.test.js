@@ -188,7 +188,7 @@ afterEach(async () => {
 
 test("opens the Machine Learning workspace after login and keeps logout available", async () => {
   await renderApp();
-  expect(container.textContent).toContain("Machine Learning Lab");
+  expect(container.querySelector(".login-brand img").alt).toContain("LabelLab");
 
   const username = container.querySelector('input[name="username"]');
   const password = container.querySelector('input[name="password"]');
@@ -219,8 +219,9 @@ test("opens the Machine Learning workspace after login and keeps logout availabl
   );
   expect(container.querySelector('input[aria-label="CSV file"]')).not.toBeNull();
 
+  expect(container.querySelector('a[aria-label="LabelLab home"]')).not.toBeNull();
   await clickButton("Logout");
-  expect(container.textContent).toContain("Machine Learning Lab");
+  expect(container.querySelector(".login-brand img").alt).toContain("LabelLab");
   expect(localStorage.getItem("medispToken")).toBeNull();
 });
 
@@ -275,7 +276,8 @@ test("explores owned datasets and shows position-aligned X values separately fro
   });
 
   expect(container.textContent).toContain("Tumor measurements");
-  expect(container.textContent).toContain("2 samples");
+  expect(container.querySelectorAll(".dataset-table tbody td")[0].textContent).toBe("2");
+  expect(container.querySelectorAll(".dataset-table tbody td")[1].textContent).toBe("2");
   await clickButton("Explore");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -311,7 +313,7 @@ test("explores owned datasets and shows position-aligned X values separately fro
 
 test("keeps user settings available in the Machine Learning workspace", async () => {
   await renderAuthenticatedApp();
-  expect(container.textContent).toContain("Machine Learning Lab");
+  expect(container.querySelector('a[aria-label="LabelLab home"]')).not.toBeNull();
   expect(container.textContent).not.toContain("Image Processing");
   expect(container.querySelector('input[accept="image/*"]')).toBeNull();
 

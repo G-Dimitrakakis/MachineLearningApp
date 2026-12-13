@@ -435,7 +435,14 @@ function App() {
     return (
       <main className="login-page">
         <section className="login-card">
-          <h1>Machine Learning Lab</h1>
+          <p className="eyebrow">WORKSPACE ACCESS</p>
+          <div className="login-brand">
+            <img
+              src="/labellab-logo.svg"
+              alt="LabelLab — Machine Learning Classification Studio"
+            />
+          </div>
+          <h1>Sign in to LabelLab</h1>
           <p>Sign in to access your machine learning workspace.</p>
           <form onSubmit={handleLogin} className="stack-form">
             <input
@@ -471,7 +478,18 @@ function App() {
     >
       <div className="app-inner">
         <header className="topbar">
-          <h1>Machine Learning Lab</h1>
+          <a className="brand" href="#overview" aria-label="LabelLab home">
+            <span className="brand-art" aria-hidden="true">
+              <img className="brand-logo brand-logo--dark" src="/labellab-logo.svg" alt="" />
+              <img className="brand-logo brand-logo--light" src="/labellab-logo-light.svg" alt="" />
+              <img className="brand-icon" src="/labellab-icon.svg" alt="" />
+            </span>
+          </a>
+          <nav className="workspace-nav" aria-label="Workspace sections">
+            <a href="#dataset-import">Data import</a>
+            <a href="#model-training">Training</a>
+            <a href="#dataset-explorer">Datasets</a>
+          </nav>
           <div className="topbar-actions">
             <button
               type="button"
@@ -479,8 +497,9 @@ function App() {
               onClick={handleThemeToggle}
               disabled={isSavingProfile}
               title={`Theme: ${profile.theme}`}
+              aria-label={`Switch to ${profile.theme === "dark" ? "light" : "dark"} theme`}
             >
-              {profile.theme === "dark" ? "🌙" : "☀️"}
+              {profile.theme === "dark" ? "◐" : "◑"}
             </button>
             <button
               type="button"
@@ -488,13 +507,15 @@ function App() {
               onClick={handleFontSizeToggle}
               disabled={isSavingProfile}
               title={`Font size: ${profile.font_size}`}
+              aria-label={`Font size: ${profile.font_size}`}
             >
               {profile.font_size === "small" ? "A" : profile.font_size === "medium" ? "Aa" : "AAA"}
             </button>
-            <button type="button" onClick={() => setIsSettingsOpen(true)} disabled={isAuthLoading || !user}>
+            <span className="account-name">{displayName || user?.username}</span>
+            <button className="button-secondary" type="button" onClick={() => setIsSettingsOpen(true)} disabled={isAuthLoading || !user}>
               User Settings
             </button>
-            <button type="button" onClick={handleLogout} disabled={isAuthLoading}>Logout</button>
+            <button className="button-quiet" type="button" onClick={handleLogout} disabled={isAuthLoading}>Logout</button>
           </div>
         </header>
 
@@ -502,12 +523,29 @@ function App() {
         {isSavingProfile && <p className="status-text">Saving preferences...</p>}
         {errorMessage && <p className="error-text">{errorMessage}</p>}
 
-        <section className="ml-workspace" aria-labelledby="machine-learning-title">
-            <h2 id="machine-learning-title">Machine Learning</h2>
+        <section id="overview" className="ml-workspace" aria-labelledby="machine-learning-title">
+          <div className="workspace-heading">
+            <div>
+              <p className="eyebrow">WORKSPACE / OVERVIEW</p>
+            <h1 id="machine-learning-title">Machine Learning</h1>
             <p className="lead-text">
               Import classification data, explore datasets, and train machine learning models.
             </p>
+            </div>
+            <div className="workspace-context">
+              <span className="context-label">SIGNED IN</span>
+              <strong>{displayName || user?.username}</strong>
+            </div>
+          </div>
 
+          <section id="dataset-import" className="workflow-section" aria-labelledby="dataset-import-title">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">01 / DATA</p>
+                <h3 id="dataset-import-title">Import a dataset</h3>
+                <p className="muted-text">Preview the CSV, choose the target and identifier columns, then confirm the import.</p>
+              </div>
+            </div>
             <div className="csv-upload-panel">
               <label className="csv-field">
                 Dataset name
@@ -529,6 +567,7 @@ function App() {
                 />
               </label>
               <button
+                className="button-primary"
                 type="button"
                 onClick={handleCsvPreview}
                 disabled={!csvFile || isCsvLoading}
@@ -613,7 +652,7 @@ function App() {
                           <th>{csvPreview.sample_identifier_column}</th>
                         )}
                         {csvPreview.feature_names.map((featureName) => (
-                          <th key={featureName}>{featureName} (X)</th>
+                          <th className="numeric-cell" key={featureName}>{featureName} (X)</th>
                         ))}
                         <th>{csvPreview.target_column_name} (y)</th>
                       </tr>
@@ -625,7 +664,7 @@ function App() {
                             <td>{row.sample_identifier || "—"}</td>
                           )}
                           {row.feature_values.map((value, valueIndex) => (
-                            <td key={`${rowIndex}-${valueIndex}`}>
+                            <td className="numeric-cell" key={`${rowIndex}-${valueIndex}`}>
                               {value === null ? "—" : value}
                             </td>
                           ))}
@@ -638,6 +677,7 @@ function App() {
 
                 <div className="actions-row">
                   <button
+                    className="button-primary"
                     type="button"
                     onClick={handleCsvImport}
                     disabled={!isCsvPreviewCurrent || !csvDatasetName.trim() || isCsvLoading}
@@ -647,19 +687,21 @@ function App() {
                 </div>
               </div>
             )}
+          </section>
 
             <TrainingPanel datasets={datasets} token={token} />
 
-            <section className="dataset-explorer" aria-labelledby="dataset-explorer-title">
+            <section id="dataset-explorer" className="dataset-explorer" aria-labelledby="dataset-explorer-title">
               <div className="dataset-explorer-heading">
                 <div>
+                  <p className="eyebrow">03 / DATA</p>
                   <h3 id="dataset-explorer-title">Your datasets</h3>
                   <p className="muted-text">
                     Browse imported data and inspect its input values and class labels.
                   </p>
                 </div>
                 {selectedDatasetId !== null && (
-                  <button type="button" onClick={() => loadDatasets()}>
+                  <button className="button-secondary" type="button" onClick={() => loadDatasets()}>
                     Back to datasets
                   </button>
                 )}
@@ -672,21 +714,36 @@ function App() {
                   <p className="muted-text">No datasets yet. Preview and import a CSV to get started.</p>
                 ) : (
                   <>
-                    <div className="dataset-list">
-                      {datasets.map((dataset) => (
-                        <article className="dataset-card" key={dataset.id}>
-                          <div>
-                            <h4>{dataset.name}</h4>
-                            <p className="muted-text">
-                              {dataset.sample_count} samples · {dataset.feature_count} input features
-                              {dataset.target_column_name && ` · target: ${dataset.target_column_name}`}
-                            </p>
-                          </div>
-                          <button type="button" onClick={() => loadDatasetDetails(dataset.id)}>
-                            Explore
-                          </button>
-                        </article>
-                      ))}
+                    <div className="dataset-list table-scroll">
+                      <table className="dataset-table">
+                        <thead>
+                          <tr>
+                            <th>Dataset</th>
+                            <th className="numeric-cell">Samples</th>
+                            <th className="numeric-cell">Features</th>
+                            <th>Target</th>
+                            <th><span className="visually-hidden">Actions</span></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {datasets.map((dataset) => (
+                            <tr key={dataset.id}>
+                              <th scope="row">
+                                <span className="dataset-name">{dataset.name}</span>
+                                <span className="dataset-subtitle">Imported dataset</span>
+                              </th>
+                              <td className="numeric-cell">{dataset.sample_count.toLocaleString()}</td>
+                              <td className="numeric-cell">{dataset.feature_count.toLocaleString()}</td>
+                              <td>{dataset.target_column_name || "—"}</td>
+                              <td className="table-action-cell">
+                                <button className="button-secondary" type="button" onClick={() => loadDatasetDetails(dataset.id)}>
+                                  Explore
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                     {datasetPage?.pages > 1 && (
                       <div className="dataset-pagination">
@@ -709,12 +766,18 @@ function App() {
 
               {selectedDatasetId !== null && datasetPage && (
                 <div className="dataset-detail">
-                  <h4>{datasetPage.name}</h4>
-                  <p className="muted-text">
-                    {datasetPage.count} samples · {datasetPage.features.length} input features
-                    {datasetPage.target_column_name && ` · target: ${datasetPage.target_column_name}`}
-                  </p>
-                  {datasetPage.description && <p>{datasetPage.description}</p>}
+                  <div className="dataset-detail-heading">
+                    <div>
+                      <p className="eyebrow">DATASET / DETAIL</p>
+                      <h4>{datasetPage.name}</h4>
+                      {datasetPage.description && <p className="muted-text">{datasetPage.description}</p>}
+                    </div>
+                    <div className="dataset-facts">
+                      <div><span>Samples</span><strong className="numeric-cell">{datasetPage.count.toLocaleString()}</strong></div>
+                      <div><span>Features</span><strong className="numeric-cell">{datasetPage.features.length.toLocaleString()}</strong></div>
+                      <div><span>Target</span><strong>{datasetPage.target_column_name || "Class"}</strong></div>
+                    </div>
+                  </div>
                   <div className="csv-classes">
                     <strong>Classes (y)</strong>
                     {datasetPage.classes.map((className) => (
@@ -730,9 +793,9 @@ function App() {
                             <th>{datasetPage.metadata.sample_identifier_column}</th>
                           )}
                           {datasetPage.features.map((feature) => (
-                            <th key={feature.position}>{feature.name} (X)</th>
+                            <th className="numeric-cell" key={feature.position}>{feature.name} (X)</th>
                           ))}
-                          <th>{datasetPage.target_column_name || "Class"} (y)</th>
+                  <th>{datasetPage.target_column_name || "Class"} (y)</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -744,7 +807,7 @@ function App() {
                             {datasetPage.features.map((feature) => {
                               const value = sample.feature_values[feature.position];
                               return (
-                                <td key={feature.position}>
+                                <td className="numeric-cell" key={feature.position}>
                                   {value === null || value === undefined || value === "" ? "—" : value}
                                 </td>
                               );
@@ -759,7 +822,6 @@ function App() {
                     <p className="muted-text">This dataset has no samples yet.</p>
                   )}
                   <div className="dataset-visualizations">
-                    <h4>Visualizations</h4>
                     {visualizationError ? (
                       <p className="error-text">{visualizationError}</p>
                     ) : (
@@ -796,8 +858,25 @@ function App() {
 
       {isSettingsOpen && user && (
         <div className="modal-overlay" onClick={handleCloseSettings}>
-          <section className="settings-modal" onClick={(event) => event.stopPropagation()}>
-            <h2>User Settings</h2>
+          <section
+            className="settings-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settings-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="settings-heading">
+              <div>
+                <p className="eyebrow">ACCOUNT</p>
+                <h2 id="settings-title">User Settings</h2>
+              </div>
+              <button
+                className="icon-btn"
+                type="button"
+                aria-label="Close settings"
+                onClick={handleCloseSettings}
+              >×</button>
+            </div>
 
             <h3>User Information</h3>
             <p className="muted-text">Username: {user.username}</p>
@@ -808,7 +887,7 @@ function App() {
               {!isEditingName ? (
                 <button type="button" className="name-display" onClick={() => setIsEditingName(true)}>
                   <span>{displayName || "Add first and last name"}</span>
-                  <span className="name-display-icon" aria-hidden="true">✏️</span>
+                  <span className="name-display-icon" aria-hidden="true">Edit</span>
                 </button>
               ) : (
                 <div className="stack-form">
@@ -841,7 +920,7 @@ function App() {
             </div>
 
             <div className="actions-row">
-              <button type="button" onClick={handleCloseSettings}>Close</button>
+              <button className="button-secondary" type="button" onClick={handleCloseSettings}>Close</button>
             </div>
           </section>
         </div>

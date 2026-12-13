@@ -1,21 +1,37 @@
-"""Reproducible Random Forest training for imported numeric datasets."""
+"""Reproducible classifier training for imported numeric datasets."""
 
 import math
 from collections import Counter
 from numbers import Real
 
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    GradientBoostingClassifier,
+    HistGradientBoostingClassifier,
+    RandomForestClassifier,
+)
 from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
     precision_recall_fscore_support,
 )
 from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import GaussianNB
+from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import LinearSVC, SVC
+from sklearn.tree import DecisionTreeClassifier
 
 from .models import DatasetFeature, DatasetSample
-from .training_options import TrainingValidationError, normalize_hyperparameters
+from .training_options import (
+    CLASSIFIER_LABELS,
+    TrainingValidationError,
+    normalize_hyperparameters,
+)
 
 RANDOM_STATE = 42
 TEST_SIZE = 0.25
@@ -79,14 +95,48 @@ def _dataset_matrix(dataset):
     return matrix, labels, feature_schema
 
 
-def fit_random_forest(dataset, hyperparameters=None):
-    """Fit and evaluate one reproducible Random Forest pipeline.
+def _classifier_for(algorithm, parameters):
+    if algorithm == "random_forest":
+        return RandomForestClassifier(
+            **parameters,
+            random_state=RANDOM_STATE,
+            n_jobs=1,
+        )
+    if algorithm == "decision_tree":
+        return DecisionTreeClassifier(**parameters, random_state=RANDOM_STATE)
+    if algorithm == "logistic_regression":
+        return LogisticRegression(**parameters, random_state=RANDOM_STATE)
+    if algorithm == "svm_rbf":
+        return SVC(**parameters, kernel="rbf", random_state=RANDOM_STATE)
+    if algorithm == "knn":
+        return KNeighborsClassifier(**parameters, n_jobs=1)
+    if algorithm == "extra_trees":
+        return ExtraTreesClassifier(
+            **parameters,
+            random_state=RANDOM_STATE,
+            n_jobs=1,
+        )
+    if algorithm == "gaussian_nb":
+        return GaussianNB(**parameters)
+    if algorithm == "linear_svm":
+        return LinearSVC(**parameters, random_state=RANDOM_STATE)
+    if algorithm == "gradient_boosting":
+        return GradientBoostingClassifier(**parameters, random_state=RANDOM_STATE)
+    if algorithm == "hist_gradient_boosting":
+        return HistGradientBoostingClassifier(**parameters, random_state=RANDOM_STATE)
+    if algorithm == "linear_discriminant_analysis":
+        return LinearDiscriminantAnalysis(**parameters)
+    raise TrainingValidationError("Unsupported classifier.")
+
+
+def fit_classifier(dataset, algorithm="random_forest", hyperparameters=None):
+    """Fit and evaluate a reproducible classification pipeline.
 
     Returns the fitted estimator, metrics, effective hyperparameters, and artifact
     metadata. Invalid datasets raise ``TrainingValidationError`` with a safe message.
     """
     params = normalize_hyperparameters(
-        hyperparameters if hyperparameters is not None else {}
+        hyperparameters if hyperparameters is not None else {}, algorithm
     )
     matrix, labels, feature_schema = _dataset_matrix(dataset)
     class_counts = Counter(labels)
@@ -121,19 +171,25 @@ def fit_random_forest(dataset, hyperparameters=None):
             "This dataset cannot be split into stratified training and test samples."
         ) from error
 
-    pipeline = Pipeline(
-        steps=[
-            ("imputer", SimpleImputer(strategy="median", keep_empty_features=True)),
-            (
-                "classifier",
-                RandomForestClassifier(
-                    **params,
-                    random_state=RANDOM_STATE,
-                    n_jobs=1,
-                ),
-            ),
-        ]
-    )
+    if algorithm == "knn" and params["n_neighbors"] > len(y_train):
+        raise TrainingValidationError(
+            "n_neighbors cannot exceed the number of training samples "
+            f"({len(y_train)})."
+        )
+
+    steps = [
+        ("imputer", SimpleImputer(strategy="median", keep_empty_features=True))
+    ]
+    if algorithm in {
+        "logistic_regression",
+        "svm_rbf",
+        "knn",
+        "linear_svm",
+        "linear_discriminant_analysis",
+    }:
+        steps.append(("scaler", StandardScaler()))
+    steps.append(("classifier", _classifier_for(algorithm, params)))
+    pipeline = Pipeline(steps=steps)
     pipeline.fit(x_train, y_train)
     predictions = pipeline.predict(x_test)
 
@@ -163,6 +219,8 @@ def fit_random_forest(dataset, hyperparameters=None):
         "test_sample_count": len(y_test),
     }
     metadata = {
+        "algorithm": algorithm,
+        "algorithm_label": CLASSIFIER_LABELS[algorithm],
         "feature_schema": feature_schema,
         "class_names": classes,
         "positive_class": positive_class,
@@ -171,3 +229,8 @@ def fit_random_forest(dataset, hyperparameters=None):
         "metric_averaging": metrics["averaging"],
     }
     return pipeline, metrics, params, metadata
+
+
+def fit_random_forest(dataset, hyperparameters=None):
+    """Backward-compatible Random Forest entry point."""
+    return fit_classifier(dataset, "random_forest", hyperparameters)

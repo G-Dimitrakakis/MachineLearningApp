@@ -201,12 +201,12 @@ class TrainingTaskTests(TestCase):
         module = ModuleType("ml.training")
         if isinstance(outcome, Exception):
 
-            def fit_random_forest(*_args, **_kwargs):
+            def fit_classifier(*_args, **_kwargs):
                 raise outcome
 
         else:
 
-            def fit_random_forest(*_args, **_kwargs):
+            def fit_classifier(*_args, **_kwargs):
                 return (
                     object(),
                     {"accuracy": 0.8, "f1_score": 0.75},
@@ -219,7 +219,7 @@ class TrainingTaskTests(TestCase):
                     },
                 )
 
-        module.fit_random_forest = fit_random_forest
+        module.fit_classifier = fit_classifier
         return module
 
     def fake_joblib_module(self, fail=False):

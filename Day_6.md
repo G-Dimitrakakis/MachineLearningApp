@@ -23,7 +23,11 @@ git switch -c day-6
 
 This lesson is organized around [MIL-41 — Day 6](https://george-xenogiannopoulos.atlassian.net/browse/MIL-41) and its five subtasks. Each checkpoint is committed separately with its Jira key, and this document is expanded as the corresponding feature is implemented.
 
-The workshop focuses on one scikit-learn Random Forest classifier. Status is read through REST polling. WebSockets, Channels, live percentage progress, inference, deep learning, other algorithms, and hyperparameter optimization are out of scope.
+The original workshop focuses on one scikit-learn Random Forest classifier. This personal project extends it with five selectable classifiers and side-by-side comparisons using a shared stratified train/test split. It reports progress between classifier runs through REST polling; it does not estimate a percentage inside an individual scikit-learn fit. WebSockets, Channels, inference, deep learning, and hyperparameter optimization are out of scope.
+
+### Personal project extension
+
+The personal application extends this original Day 6 checkpoint with selectable Decision Tree, Logistic Regression, RBF SVM, and K-Nearest Neighbors classifiers. Users can select several classifiers in one job and compare their held-out metrics. Random Forest remains the default. Linear and distance-based classifiers use a training-only standardization step inside the pipeline; tree classifiers do not. A comparison job saves successful fitted pipelines together in a downloadable Joblib bundle.
 
 ## MIL-42 — Celery and Redis foundation
 
@@ -193,13 +197,14 @@ The training request validates ownership, algorithm, and the small hyperparamete
 | Method and path | Purpose |
 | --- | --- |
 | `POST /api/ml/training-jobs/` | Queue training for an owned dataset; accepts `dataset_id`, `algorithm`, and optional `hyperparameters`. |
-| `GET /api/ml/training-jobs/` | List the authenticated user's jobs, newest first, with bounded pagination. |
+| `GET /api/ml/training-jobs/` | List visible jobs for the authenticated user, newest first, with bounded pagination. |
+| `POST /api/ml/training-jobs/clear/` | Hide the user's listed jobs from history without deleting their database records. |
 | `GET /api/ml/training-jobs/<id>/` | Poll one owned job and read its state, metrics, error, and model metadata. |
 | `GET /api/ml/training-jobs/<id>/download/` | Stream the owner's saved `.joblib` artifact. |
 
 All four endpoints use the application's existing DRF token authentication. The API filters jobs by `dataset__owner`; a job ID or artifact belonging to another account is treated as not found. Downloads read through the model's Django storage field and never return a local filesystem path.
 
-The worker marks the job `RUNNING`, performs validation and training, then saves the artifact and metrics before setting `COMPLETED`. Validation errors are returned on the job; unexpected failures are logged server-side and shown as a safe retry message. No task performs fitting in the request process, and no socket or percentage-progress channel is used.
+The worker marks the job `RUNNING`, updates progress as each selected classifier starts and completes, then reports the artifact-saving phase before setting `COMPLETED`. Validation errors are returned on the job; unexpected failures are logged server-side and shown as a safe retry message. No task performs fitting in the request process, and progress is read through the existing polling endpoint.
 
 ### Implementation steps
 
@@ -235,9 +240,9 @@ Jira: [MIL-46 — Frontend: Add asynchronous training UI](https://george-xenogia
 
 ### User flow
 
-The Machine Learning module now keeps the CSV preview/import flow and Dataset Explorer, and adds a training panel. A signed-in user selects one of their imported datasets, chooses the only Day 6 classifier (Random Forest), and starts a job. The panel displays `PENDING` and `RUNNING` states while polling the job detail endpoint every two seconds. Polling stops at `COMPLETED` or `FAILED` and when the panel unmounts.
+The Machine Learning module keeps the CSV preview/import flow and Dataset Explorer, and adds a training panel. In the original Day 6 flow, a signed-in user selects a dataset, chooses Random Forest, and starts a job. In the personal project extension, the user can select any combination of the five classifiers for a comparison job. The panel displays `PENDING` and `RUNNING` states while polling the job detail endpoint every two seconds. Polling stops at `COMPLETED` or `FAILED` and when the panel unmounts.
 
-On completion, the panel shows accuracy, precision, recall, F1, sample counts, the binary positive class or macro averaging, and a confusion matrix. It also shows the saved model and downloads it through the authenticated API. Previous jobs are listed so a student can reopen a result. Errors from queue submission, status polling, and model download are shown in the panel. This lesson uses REST polling only; it does not add sockets or percentage progress.
+While training runs, the progress bar shows completed classifier runs and identifies the active classifier. For one classifier, it animates while fitting and moves to the saving phase when fitting is complete. On completion, a single-classifier job shows accuracy, precision, recall, F1, sample counts, the binary positive class or macro averaging, and a confusion matrix. A comparison job shows these scores side by side on a shared held-out split, marks the highest F1 result, and allows inspection of each successful classifier's confusion matrix. Its saved pipelines are downloaded together as a Joblib bundle through the authenticated API. Previous jobs are listed so a student can reopen a result; the list can be minimized or cleared, with clearing hiding records instead of deleting them. Errors from queue submission, individual classifiers, status polling, and model download are shown in the panel. This lesson uses REST polling only; it does not add sockets.
 
 ### Implementation steps
 

@@ -2,6 +2,22 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 const POLL_INTERVAL_MS = 2000;
 const TERMINAL_STATUSES = new Set(["COMPLETED", "FAILED"]);
+const CLASSIFIERS = [
+  { value: "random_forest", label: "Random Forest" },
+  { value: "decision_tree", label: "Decision Tree" },
+  { value: "logistic_regression", label: "Logistic Regression" },
+  { value: "svm_rbf", label: "SVM (RBF)" },
+  { value: "knn", label: "K-Nearest Neighbors" },
+  { value: "extra_trees", label: "Extra Trees" },
+  { value: "gaussian_nb", label: "Gaussian Naive Bayes" },
+  { value: "linear_svm", label: "Linear SVM" },
+  { value: "gradient_boosting", label: "Gradient Boosting" },
+  { value: "hist_gradient_boosting", label: "Histogram Gradient Boosting" },
+  { value: "linear_discriminant_analysis", label: "Linear Discriminant Analysis" },
+];
+const CLASSIFIER_LABELS = Object.fromEntries(
+  CLASSIFIERS.map(({ value, label }) => [value, label])
+);
 
 function metricValue(value) {
   return value !== null && value !== undefined && Number.isFinite(Number(value))
@@ -13,13 +29,21 @@ function upsertJob(jobs, job) {
   if (!job) {
     return jobs;
   }
+  if (job.is_hidden) {
+    return jobs.filter((item) => item.id !== job.id);
+  }
   return [job, ...jobs.filter((item) => item.id !== job.id)];
 }
 
 function TrainingPanel({ datasets, token }) {
   const [trainingDatasets, setTrainingDatasets] = useState(datasets);
   const [datasetId, setDatasetId] = useState("");
+  const [algorithms, setAlgorithms] = useState(["random_forest"]);
+  const [detailsAlgorithm, setDetailsAlgorithm] = useState("");
   const [jobs, setJobs] = useState([]);
+  const [isHistoryMinimized, setIsHistoryMinimized] = useState(false);
+  const [isClearingHistory, setIsClearingHistory] = useState(false);
+  const [historyNotice, setHistoryNotice] = useState("");
   const [activeJob, setActiveJob] = useState(null);
   const [isLoadingJobs, setIsLoadingJobs] = useState(false);
   const [isLoadingDatasets, setIsLoadingDatasets] = useState(false);
@@ -180,7 +204,7 @@ function TrainingPanel({ datasets, token }) {
         },
         body: JSON.stringify({
           dataset_id: Number(datasetId),
-          algorithm: "random_forest",
+          ...(algorithms.length > 1 ? { algorithms } : { algorithm: algorithms[0] }),
         }),
       });
       const data = await response.json();
@@ -208,6 +232,30 @@ function TrainingPanel({ datasets, token }) {
       setJobs((current) => upsertJob(current, job));
     } catch (openError) {
       setError(openError.message || "Could not open this training job.");
+    }
+  };
+
+  const handleClearHistory = async () => {
+    setIsClearingHistory(true);
+    setError("");
+    setHistoryNotice("");
+    try {
+      const response = await fetch("/api/ml/training-jobs/clear/", {
+        method: "POST",
+        headers: authHeaders,
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Could not clear the training history list.");
+      }
+      setJobs([]);
+      setHistoryNotice(
+        `${data.hidden_count} training ${data.hidden_count === 1 ? "job was" : "jobs were"} hidden. The records remain saved.`
+      );
+    } catch (clearError) {
+      setError(clearError.message || "Could not clear the training history list.");
+    } finally {
+      setIsClearingHistory(false);
     }
   };
 
@@ -242,17 +290,59 @@ function TrainingPanel({ datasets, token }) {
   };
 
   const metrics = activeJob?.metrics || {};
-  const classes = metrics.class_names || [];
-  const matrix = metrics.confusion_matrix || [];
+  const comparisonResults = metrics.classifiers || [];
+  const isComparison = Boolean(metrics.comparison || (activeJob?.algorithms || []).length > 1);
+  const completedResults = comparisonResults.filter((result) => result.status === "COMPLETED");
+  const selectedResult = completedResults.find((result) => result.algorithm === detailsAlgorithm)
+    || completedResults.find((result) => result.algorithm === metrics.best_algorithm)
+    || completedResults[0];
+  const detailMetrics = isComparison ? (selectedResult?.metrics || {}) : metrics;
+  const classes = detailMetrics.class_names || [];
+  const matrix = detailMetrics.confusion_matrix || [];
+  const jobAlgorithms = activeJob?.algorithms || [activeJob?.algorithm].filter(Boolean);
+  const jobAlgorithmLabels = jobAlgorithms.map((value) => CLASSIFIER_LABELS[value] || value);
+  const progress = activeJob?.progress || {};
+  const progressTotal = Math.max(1, Number(progress.total) || jobAlgorithms.length);
+  const progressCompleted = activeJob?.status === "COMPLETED"
+    ? progressTotal
+    : Math.min(progressTotal, Number(progress.completed) || 0);
+  const progressPercent = activeJob?.status === "COMPLETED"
+    ? 100
+    : progress.stage === "saving"
+      ? 95
+      : Math.round((progressCompleted / progressTotal) * 100);
+  const currentAlgorithmLabel = CLASSIFIER_LABELS[progress.current_algorithm]
+    || progress.current_algorithm;
+  const progressMessage = activeJob?.status === "COMPLETED"
+    ? "Training complete."
+    : progress.stage === "saving"
+      ? "Saving trained model..."
+      : currentAlgorithmLabel
+        ? `Training ${currentAlgorithmLabel} (${Math.min(progressCompleted + 1, progressTotal)} of ${progressTotal}).`
+        : "Waiting for a training worker...";
+  const showProgress = ["PENDING", "RUNNING", "COMPLETED"].includes(activeJob?.status);
+
+  const toggleAlgorithm = (value) => {
+    setAlgorithms((current) => current.includes(value)
+      ? current.filter((algorithmValue) => algorithmValue !== value)
+      : [...current, value]);
+  };
+  const allClassifiersSelected = algorithms.length === CLASSIFIERS.length;
+  const handleSelectAllClassifiers = () => {
+    setAlgorithms(allClassifiersSelected
+      ? []
+      : CLASSIFIERS.map((classifier) => classifier.value));
+  };
 
   return (
-    <section className="training-panel" aria-labelledby="training-panel-title">
+    <section id="model-training" className="training-panel" aria-labelledby="training-panel-title">
       <div className="training-panel-heading">
         <div>
-          <h3 id="training-panel-title">Train a classifier</h3>
+          <p className="eyebrow">02 / MODELING</p>
+          <h3 id="training-panel-title">Train and compare classifiers</h3>
           <p className="muted-text">
             Training runs in a Celery worker. Missing numeric values are imputed;
-            Day 6 supports numeric input features.
+            linear and distance-based classifiers also scale input features.
           </p>
         </div>
       </div>
@@ -274,16 +364,41 @@ function TrainingPanel({ datasets, token }) {
             ))}
           </select>
         </label>
-        <label className="csv-field">
-          Classifier
-          <select aria-label="Classifier" value="random_forest" disabled>
-            <option value="random_forest">Random Forest</option>
-          </select>
-        </label>
+        <details className="training-classifier-picker" aria-disabled={isStarting}>
+          <summary>Classifiers</summary>
+          <div className="training-classifier-menu">
+            <button
+              className="classifier-select-all"
+              type="button"
+              onClick={handleSelectAllClassifiers}
+              disabled={isStarting}
+              aria-pressed={allClassifiersSelected}
+            >
+              <span>{allClassifiersSelected ? "Clear selection" : "Select all classifiers"}</span>
+              <span className="classifier-selection-count" aria-hidden="true">
+                {algorithms.length}/{CLASSIFIERS.length}
+              </span>
+            </button>
+            <fieldset className="training-classifier-options" disabled={isStarting}>
+              {CLASSIFIERS.map((classifier) => (
+                <label key={classifier.value}>
+                  <input
+                    type="checkbox"
+                    aria-label={classifier.label}
+                    checked={algorithms.includes(classifier.value)}
+                    onChange={() => toggleAlgorithm(classifier.value)}
+                  />
+                  {classifier.label}
+                </label>
+              ))}
+            </fieldset>
+          </div>
+        </details>
         <button
+          className="training-launch-button"
           type="button"
           onClick={handleStartTraining}
-          disabled={!datasetId || trainingDatasets.length === 0 || isStarting}
+          disabled={!datasetId || trainingDatasets.length === 0 || algorithms.length === 0 || isStarting}
         >
           {isStarting ? "Starting training..." : "Start training"}
         </button>
@@ -301,9 +416,7 @@ function TrainingPanel({ datasets, token }) {
             <div>
               <h4>Training job #{activeJob.id}</h4>
               <p className="muted-text">
-                {activeJob.dataset_name} · {activeJob.algorithm === "random_forest"
-                  ? "Random Forest"
-                  : activeJob.algorithm}
+                {activeJob.dataset_name} · {jobAlgorithmLabels.join(", ")}
               </p>
             </div>
             <span className={`training-status training-status-${activeJob.status?.toLowerCase()}`}>
@@ -323,7 +436,112 @@ function TrainingPanel({ datasets, token }) {
             </p>
           )}
 
-          {activeJob.status === "COMPLETED" && (
+          {showProgress && (
+            <div className="training-progress">
+              <div className="training-progress-heading">
+                <strong>Training progress</strong>
+                <span>{progressCompleted} of {progressTotal} classifiers complete</span>
+              </div>
+              <div
+                className="training-progress-track"
+                role="progressbar"
+                aria-label="Training progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progressPercent}
+                aria-valuetext={`${progressPercent} percent. ${progressMessage}`}
+              >
+                <div
+                  className="training-progress-fill"
+                  style={{ width: `${progressPercent}%` }}
+                />
+                {activeJob.status === "RUNNING" && progress.stage === "training" && (
+                  <div
+                    className="training-progress-active"
+                    style={{
+                      left: `${progressPercent}%`,
+                      width: `${100 / progressTotal}%`,
+                    }}
+                  />
+                )}
+              </div>
+              <p className="muted-text">{progressMessage}</p>
+            </div>
+          )}
+
+          {isComparison && comparisonResults.length > 0 && (
+            <div className="training-comparison-results">
+              <h5>Classifier comparison</h5>
+              <p className="muted-text">
+                All classifiers use the same stratified train/test split. The best result is ranked by F1 score.
+              </p>
+              <div className="training-confusion-wrap">
+                <table className="training-confusion-table">
+                  <thead>
+                    <tr>
+                      <th>Classifier</th>
+                      <th>Status</th>
+                      <th>Accuracy</th>
+                      <th>Precision</th>
+                      <th>Recall</th>
+                      <th>F1 score</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {comparisonResults.map((result) => (
+                      <tr
+                        key={result.algorithm}
+                        data-best={result.algorithm === metrics.best_algorithm || undefined}
+                      >
+                        <th scope="row">
+                          {result.algorithm_label || CLASSIFIER_LABELS[result.algorithm] || result.algorithm}
+                          {result.algorithm === metrics.best_algorithm && (
+                            <span className="best-indicator">Best F1</span>
+                          )}
+                        </th>
+                        <td>
+                          <span className={`training-status training-status-${result.status?.toLowerCase()}`}>
+                            {result.status}
+                          </span>
+                        </td>
+                        <td className="numeric-cell">{metricValue(result.metrics?.accuracy)}</td>
+                        <td className="numeric-cell">{metricValue(result.metrics?.precision)}</td>
+                        <td className="numeric-cell">{metricValue(result.metrics?.recall)}</td>
+                        <td className="numeric-cell">{metricValue(result.metrics?.f1_score)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {comparisonResults.some((result) => result.status === "FAILED") && (
+                <ul className="muted-text">
+                  {comparisonResults.filter((result) => result.status === "FAILED").map((result) => (
+                    <li key={result.algorithm}>
+                      {result.algorithm_label || result.algorithm}: {result.error_message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {completedResults.length > 0 && (
+                <label className="csv-field">
+                  Detailed metrics
+                  <select
+                    aria-label="Classifier details"
+                    value={selectedResult?.algorithm || ""}
+                    onChange={(event) => setDetailsAlgorithm(event.target.value)}
+                  >
+                    {completedResults.map((result) => (
+                      <option key={result.algorithm} value={result.algorithm}>
+                        {result.algorithm_label || result.algorithm}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+
+          {activeJob.status === "COMPLETED" && !isComparison && (
             <>
               <div className="training-metric-grid">
                 <div><span>Accuracy</span><strong>{metricValue(metrics.accuracy)}</strong></div>
@@ -366,43 +584,109 @@ function TrainingPanel({ datasets, token }) {
                 </div>
               )}
 
-              {activeJob.trained_model && (
-                <div className="training-model-download">
-                  <div>
-                    <strong>{activeJob.trained_model.name}</strong>
-                    <p className="muted-text">Saved trained model (.joblib)</p>
-                  </div>
-                  <button type="button" onClick={handleDownload} disabled={isDownloading}>
-                    {isDownloading ? "Preparing download..." : "Download model"}
-                  </button>
+            </>
+          )}
+
+          {activeJob.status === "COMPLETED" && isComparison && selectedResult && (
+            <div className="training-result-detail">
+              <h5>{selectedResult.algorithm_label} metrics</h5>
+              <p className="muted-text">
+                {detailMetrics.averaging === "binary"
+                  ? `Binary metrics · positive class: ${detailMetrics.positive_class}`
+                  : "Macro-averaged metrics"}
+                {detailMetrics.training_sample_count !== undefined && (
+                  <> · {detailMetrics.training_sample_count} training / {detailMetrics.test_sample_count} test samples</>
+                )}
+              </p>
+              {classes.length > 0 && matrix.length > 0 && (
+                <div className="training-confusion-wrap">
+                  <h5>Confusion matrix</h5>
+                  <table className="training-confusion-table">
+                    <thead>
+                      <tr><th>Actual / predicted</th>{classes.map((name) => <th key={name}>{name}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                      {classes.map((name, rowIndex) => (
+                        <tr key={name}>
+                          <th scope="row">{name}</th>
+                          {classes.map((predicted, columnIndex) => (
+                            <td key={predicted}>{matrix[rowIndex]?.[columnIndex] ?? 0}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
-            </>
+            </div>
+          )}
+
+          {activeJob.status === "COMPLETED" && activeJob.trained_model && (
+            <div className="training-model-download">
+              <div>
+                <strong>{activeJob.trained_model.name}</strong>
+                <p className="muted-text">
+                  {isComparison ? "Saved classifier bundle (.joblib)" : "Saved trained model (.joblib)"}
+                </p>
+              </div>
+                  <button className="button-secondary" type="button" onClick={handleDownload} disabled={isDownloading}>
+                {isDownloading
+                  ? "Preparing download..."
+                  : isComparison
+                    ? "Download model bundle"
+                    : "Download model"}
+              </button>
+            </div>
           )}
         </article>
       )}
 
       <div className="training-history">
-        <h4>Previous training jobs</h4>
-        {isLoadingJobs ? (
-          <p className="status-text">Loading training history...</p>
-        ) : jobs.length === 0 ? (
-          <p className="muted-text">No training jobs yet.</p>
-        ) : (
-          <div className="training-job-list">
-            {jobs.map((job) => (
-              <article className="training-job-row" key={job.id}>
-                <div>
-                  <strong>{job.dataset_name}</strong>
-                  <span className="muted-text">Job #{job.id} · {job.status}</span>
-                </div>
-                <button type="button" onClick={() => handleOpenJob(job.id)}>
-                  View job
-                </button>
-              </article>
-            ))}
+        <div className="training-history-heading">
+          <h4>Previous training jobs</h4>
+          <div className="training-history-actions">
+            <button
+              className="button-quiet"
+              type="button"
+              aria-expanded={!isHistoryMinimized}
+              aria-controls="training-history-list"
+              onClick={() => setIsHistoryMinimized((minimized) => !minimized)}
+            >
+              {isHistoryMinimized ? "Show history" : "Minimize"}
+            </button>
+            <button
+              className="button-quiet"
+              type="button"
+              onClick={handleClearHistory}
+              disabled={isClearingHistory || isLoadingJobs || jobs.length === 0}
+            >
+              {isClearingHistory ? "Clearing..." : "Clear history"}
+            </button>
           </div>
-        )}
+        </div>
+        <p className="muted-text">Clearing hides jobs from this list; saved records are kept.</p>
+        {historyNotice && <p className="success-text" role="status">{historyNotice}</p>}
+        <div id="training-history-list" hidden={isHistoryMinimized}>
+          {isLoadingJobs ? (
+            <p className="status-text">Loading training history...</p>
+          ) : jobs.length === 0 ? (
+            <p className="muted-text">No visible training jobs.</p>
+          ) : (
+            <div className="training-job-list">
+              {jobs.map((job) => (
+                <article className="training-job-row" key={job.id}>
+                  <div>
+                    <strong>{job.dataset_name}</strong>
+                    <span className="muted-text">Job #{job.id} · {job.status}</span>
+                  </div>
+                    <button className="button-secondary" type="button" onClick={() => handleOpenJob(job.id)}>
+                    View job
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

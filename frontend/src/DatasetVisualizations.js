@@ -13,6 +13,9 @@ function formatTick(value) {
 function Histogram({ data, featureName }) {
   const plot = { x: 52, y: 18, width: 560, height: 220 };
   const binWidth = data.bins.length ? plot.width / data.bins.length : 0;
+  const countTicks = Array.from({ length: 5 }, (_, index) => (
+    Math.round((data.maximumCount * (4 - index)) / 4)
+  ));
 
   return (
     <svg
@@ -21,8 +24,17 @@ function Histogram({ data, featureName }) {
       role="img"
       aria-label={`Histogram of ${featureName}`}
     >
-      <line x1={plot.x} y1={plot.y + plot.height} x2={plot.x + plot.width} y2={plot.y + plot.height} />
-      <line x1={plot.x} y1={plot.y} x2={plot.x} y2={plot.y + plot.height} />
+      {countTicks.map((count, index) => {
+        const y = plot.y + (index / 4) * plot.height;
+        return (
+          <g key={`${count}-${index}`}>
+            <line className="chart-gridline" x1={plot.x} y1={y} x2={plot.x + plot.width} y2={y} />
+            <text className="chart-tick" x={plot.x - 10} y={y + 4} textAnchor="end">{count}</text>
+          </g>
+        );
+      })}
+      <line className="chart-axis" x1={plot.x} y1={plot.y + plot.height} x2={plot.x + plot.width} y2={plot.y + plot.height} />
+      <line className="chart-axis" x1={plot.x} y1={plot.y} x2={plot.x} y2={plot.y + plot.height} />
       {data.bins.map((bin, index) => {
         const barHeight = data.maximumCount
           ? (bin.count / data.maximumCount) * plot.height
@@ -42,14 +54,14 @@ function Histogram({ data, featureName }) {
           </g>
         );
       })}
-      <text x={plot.x + plot.width / 2} y="282" textAnchor="middle">{featureName} values</text>
-      <text x="16" y={plot.y + plot.height / 2} textAnchor="middle" transform={`rotate(-90 16 ${plot.y + plot.height / 2})`}>
+      <text className="chart-axis-label" x={plot.x + plot.width / 2} y="282" textAnchor="middle">{featureName} values</text>
+      <text className="chart-axis-label" x="16" y={plot.y + plot.height / 2} textAnchor="middle" transform={`rotate(-90 16 ${plot.y + plot.height / 2})`}>
         Samples
       </text>
       {data.bins.length > 0 && (
         <>
-          <text x={plot.x} y="256" textAnchor="start">{formatTick(data.bins[0].minimum)}</text>
-          <text x={plot.x + plot.width} y="256" textAnchor="end">
+          <text className="chart-tick" x={plot.x} y="256" textAnchor="start">{formatTick(data.bins[0].minimum)}</text>
+          <text className="chart-tick" x={plot.x + plot.width} y="256" textAnchor="end">
             {formatTick(data.bins[data.bins.length - 1].maximum)}
           </text>
         </>
@@ -73,6 +85,7 @@ function ScatterPlot({ data, xFeature, yFeature }) {
   const yMax = yValues.reduce((maximum, value) => Math.max(maximum, value), yValues[0]);
   const xRange = xMax - xMin || 1;
   const yRange = yMax - yMin || 1;
+  const ticks = Array.from({ length: 5 }, (_, index) => index / 4);
   const xScale = (value) => plot.x + ((value - xMin) / xRange) * plot.width;
   const yScale = (value) => plot.y + plot.height - ((value - yMin) / yRange) * plot.height;
 
@@ -84,8 +97,22 @@ function ScatterPlot({ data, xFeature, yFeature }) {
         role="img"
         aria-label={`Scatter plot of ${xFeature.name} by ${yFeature.name}`}
       >
-        <line x1={plot.x} y1={plot.y + plot.height} x2={plot.x + plot.width} y2={plot.y + plot.height} />
-        <line x1={plot.x} y1={plot.y} x2={plot.x} y2={plot.y + plot.height} />
+        {ticks.map((fraction) => {
+          const x = plot.x + fraction * plot.width;
+          const y = plot.y + fraction * plot.height;
+          const xValue = xMin + fraction * (xMax - xMin);
+          const yValue = yMax - fraction * (yMax - yMin);
+          return (
+            <g key={fraction}>
+              <line className="chart-gridline" x1={x} y1={plot.y} x2={x} y2={plot.y + plot.height} />
+              <line className="chart-gridline" x1={plot.x} y1={y} x2={plot.x + plot.width} y2={y} />
+              <text className="chart-tick" x={x} y={plot.y + plot.height + 18} textAnchor="middle">{formatTick(xValue)}</text>
+              <text className="chart-tick" x={plot.x - 8} y={y + 4} textAnchor="end">{formatTick(yValue)}</text>
+            </g>
+          );
+        })}
+        <line className="chart-axis" x1={plot.x} y1={plot.y + plot.height} x2={plot.x + plot.width} y2={plot.y + plot.height} />
+        <line className="chart-axis" x1={plot.x} y1={plot.y} x2={plot.x} y2={plot.y + plot.height} />
         {data.points.map((point) => (
           <circle
             key={point.id}
@@ -98,23 +125,15 @@ function ScatterPlot({ data, xFeature, yFeature }) {
             <title>{`${point.label}: ${xFeature.name} ${point.x}, ${yFeature.name} ${point.y}`}</title>
           </circle>
         ))}
-        <text x={plot.x + plot.width / 2} y="282" textAnchor="middle">{xFeature.name}</text>
-        <text x="16" y={plot.y + plot.height / 2} textAnchor="middle" transform={`rotate(-90 16 ${plot.y + plot.height / 2})`}>
+        <text className="chart-axis-label" x={plot.x + plot.width / 2} y="282" textAnchor="middle">{xFeature.name}</text>
+        <text className="chart-axis-label" x="16" y={plot.y + plot.height / 2} textAnchor="middle" transform={`rotate(-90 16 ${plot.y + plot.height / 2})`}>
           {yFeature.name}
         </text>
-        {data.points.length > 0 && (
-          <>
-            <text x={plot.x} y="256" textAnchor="start">{formatTick(xMin)}</text>
-            <text x={plot.x + plot.width} y="256" textAnchor="end">{formatTick(xMax)}</text>
-            <text x={plot.x - 8} y={plot.y + plot.height} textAnchor="end">{formatTick(yMin)}</text>
-            <text x={plot.x - 8} y={plot.y + 7} textAnchor="end">{formatTick(yMax)}</text>
-          </>
-        )}
       </svg>
       <div className="chart-legend" aria-label="Class label colors">
         {data.legend.map((entry) => (
           <span key={entry.label}>
-            <i style={{ backgroundColor: entry.color }} aria-hidden="true" />
+            <i style={{ "--legend-color": entry.color }} aria-hidden="true" />
             {entry.label}
           </span>
         ))}

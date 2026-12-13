@@ -268,6 +268,9 @@ class TrainingJob(models.Model):
         related_name="training_jobs",
     )
     algorithm = models.CharField(max_length=64, default="random_forest")
+    algorithms = models.JSONField(default=list, blank=True)
+    is_hidden = models.BooleanField(default=False, db_index=True)
+    progress = models.JSONField(default=dict, blank=True)
     hyperparameters = models.JSONField(default=dict, blank=True)
     status = models.CharField(
         max_length=16,
